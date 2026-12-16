@@ -80,7 +80,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "=== 触发单机型构建：profile=h3c_hm2004-du ==="
+          # 必须显式 --repo：checkout 后仓库同时存在 origin(本 fork) 与 upstream，
+          # gh 会误选 upstream 导致 403；$GITHUB_REPOSITORY 恒为本 fork。
           gh workflow run build-ponwrt.yml \
+            --repo "$GITHUB_REPOSITORY" \
             --ref main \
             -f source=fork \
             -f branch=master \
