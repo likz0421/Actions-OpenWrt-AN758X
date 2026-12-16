@@ -50,6 +50,11 @@ ADD_XXEASYMESH=true    # XxEasyMesh：预编译 aarch64 守护进程 + LuCI 界�
                         #   源是本仓库 packages/xxeasymesh 与 packages/luci-app-xxeasymesh
                         #   （不走 git clone：上游只发 tar.gz，没有源码仓）
                         #   ⚠ 二进制 7.4 MiB，rootfs 会实打实变大，机型上装不下就关掉
+ADD_HONK=true          # Honk：eBPF 透明代理核心 + LuCI 管理页（kenzok8/openwrt-honk）
+                        #   源 kenzok8/openwrt-honk，拷 honk/ 与 luci-app-honk/ 两个包。
+                        #   核心/Doona 是上游预编译归档，编译期从 GitHub Release 下载校验，
+                        #   不在本机构 Rust/Zig。运行时需内核 BTF（见 config 的 BTF 段）。
+                        #   对应 configs/*.config 里的 CONFIG_PACKAGE_honk / luci-app-honk =y。
 # 以下开关可被环境变量覆盖（: ${VAR:=默认}）；选「不拉仓库」时 workflow 注入 ADD_FTTR=false
 : "${ADD_FTTR:=true}"       # FTTR 全家桶总开关（下面的子开关都受它管）★H3C / AN4475 两平台共用
 : "${ADD_FMCS:=true}"       # h3c-fmcs：Micro-OLT FPGA 内核驱动（kmod-h3c-fmcs）★仅 HM2004-DU
@@ -132,6 +137,39 @@ if [ "$ADD_XXEASYMESH" = "true" ]; then
     exit 1
   fi
   echo "   xxeasymeshd: $(du -h "$PKG_DIR/xxeasymesh/src/xxeasymeshd" | cut -f1)"
+fi
+
+# =========================================================
+# Honk —— eBPF 透明代理（核心 + LuCI 管理页 + Doona 界面）
+# 源 kenzok8/openwrt-honk（公开仓库），monorepo 根目录下 each 子目录一个包：
+#   honk/            核心包（PKG_NAME=honk）
+#   luci-app-honk/   LuCI 管理页（PKG_NAME=luci-app-honk，DEPENDS +honk）
+# 两个包的 Makefile 都从上游 Release 的 source-* tag 下载预编译归档（带 SHA256），
+# 编译期只解包+安装，不需要 Rust / Zig / Go 工具链。核心要求架构 x86_64/aarch64/arm，
+# AN7581 是 aarch64（ARCH_PACKAGES=aarch64_cortex-a53），命中 aarch64 归档。
+# ⚠ 目录名即包名（luci.mk / BuildPackage 用 notdir），不能改名。
+# ⚠ 运行时需要内核 BTF：/sys/kernel/btf/vmlinux 或 vmlinux-btf 包提供的
+#   /usr/lib/debug/boot/vmlinux；对应内核符号见 configs/<机型>.config 的 BTF 段。
+# 对应 configs/*.config 里的 CONFIG_PACKAGE_honk / luci-app-honk =y。
+# =========================================================
+if [ "$ADD_HONK" = "true" ]; then
+  HONK_URL="https://github.com/kenzok8/openwrt-honk"
+  HONK_TMP="$(mktemp -d)/honk"
+  if ! clone "$HONK_URL" "$HONK_TMP" main; then
+    echo "::error::$HONK_URL 拉取失败，honk 会被 defconfig 剔除"
+    exit 1
+  fi
+  for p in honk luci-app-honk; do
+    if [ ! -f "$HONK_TMP/$p/Makefile" ]; then
+      echo "::error::$HONK_TMP/$p/Makefile 不存在，包无法被索引"
+      exit 1
+    fi
+    rm -rf "$PKG_DIR/$p"
+    cp -r "$HONK_TMP/$p" "$PKG_DIR/"
+    rm -rf "$PKG_DIR/$p/.git"
+    echo "✅ 已拷贝: $p  (版本 $(grep -m1 '^PKG_VERSION' "$PKG_DIR/$p/Makefile" 2>/dev/null | sed 's/PKG_VERSION:=//'))"
+  done
+  rm -rf "$HONK_TMP"
 fi
 
 # =========================================================
@@ -598,6 +636,7 @@ if [ -n "$(ls -A "$PKG_DIR" 2>/dev/null)" ]; then
   [ "$ADD_WATCHDOG"  = "true" ] && REQUIRED="$REQUIRED luci-app-watchdog"
   [ "$ADD_TASKPLAN"  = "true" ] && REQUIRED="$REQUIRED luci-app-taskplan"
   [ "$ADD_OAF"       = "true" ] && REQUIRED="$REQUIRED luci-app-oaf"
+  [ "$ADD_HONK"      = "true" ] && REQUIRED="$REQUIRED honk luci-app-honk"
   true
   if [ "$ADD_FTTR" = "true" ] && { [ "$FTTR_PROFILE" = "h3c_hm2004-du" ] || [ "$FTTR_PROFILE" = "fiberhome_an4475-g2" ]; }; then
     # 两平台共用：luci-app-fttr → openwrt-fttr

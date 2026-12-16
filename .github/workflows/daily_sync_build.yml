@@ -1,0 +1,95 @@
+name: Daily Sync Upstream & Build 2004-du
+
+# 每天北京时间 00:00（UTC 16:00）同步上游 qwe-qaq/Actions-OpenWrt-AN758X 的
+# main 到本 fork 的 main，保留本地定制（honk），随后触发 2004-du 单机型构建。
+#
+# 同步策略：git merge -X ours —— 上游的非冲突改动全部吸收；若上游恰好也改了
+# 我们定制过的同一处（diy-part1.sh / configs/h3c_hm2004-du.config / 本文件），
+# 冲突一律保留本 fork 的版本（honk 定制不丢）。
+#
+# 触发策略：用 workflow_dispatch 显式传参触发 build-ponwrt.yml，只编 h3c_hm2004-du。
+# 不能用 repository_dispatch：它不读 inputs，会回退到 profile=fiberhome_hg5585f-ct
+# 且不存在的 qwe-qaq/openwrt-fttr，导致编错机型 / FTTR 拉取失败。
+# GITHUB_TOKEN 触发 workflow_dispatch 会正常产生新 run（GitHub 文档明确例外）。
+
+on:
+  schedule:
+    - cron: "0 16 * * *"   # 北京时间 00:00 = UTC 16:00
+  workflow_dispatch:       # 允许手动测试
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: daily-sync-build
+  cancel-in-progress: false
+
+jobs:
+  sync-and-build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout fork main（带凭证，用于 push）
+        uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: 配置 git 身份
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: 拉取上游 main
+        run: |
+          git remote add upstream https://github.com/qwe-qaq/Actions-OpenWrt-AN758X.git 2>/dev/null || \
+            git remote set-url upstream https://github.com/qwe-qaq/Actions-OpenWrt-AN758X.git
+          git fetch upstream main
+          echo "=== 上游最新提交 ==="
+          git log -1 --oneline upstream/main
+
+      - name: 合并上游（保留本地定制）
+        id: merge
+        run: |
+          BEFORE=$(git rev-parse HEAD)
+          if git merge -X ours --no-edit upstream/main; then
+            AFTER=$(git rev-parse HEAD)
+            if [ "$BEFORE" != "$AFTER" ]; then
+              echo "=== 上游有新改动，已合并（冲突保留本地）==="
+              git log --oneline -3
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "=== 已是最新，无需合并 ==="
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "::error::合并上游失败，请人工检查冲突"
+            git merge --abort 2>/dev/null || true
+            exit 1
+          fi
+
+      - name: 推送合并结果到 fork main
+        if: steps.merge.outputs.changed == 'true'
+        run: |
+          git push origin main
+          echo "✅ 已推送同步后的 main"
+
+      - name: 触发 2004-du 构建
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "=== 触发单机型构建：profile=h3c_hm2004-du ==="
+          gh workflow run build-ponwrt.yml \
+            --ref main \
+            -f source=fork \
+            -f branch=master \
+            -f soc=an7581 \
+            -f profile=h3c_hm2004-du \
+            -f scope=firmware \
+            -f prebuilt_host=true \
+            -f private_repo=LazuliKao/openwrt-fttr \
+            -f private_repo_branch=main \
+            -f upload_release=true \
+            -f release_backup=true
+          echo "✅ 已触发 build-ponwrt.yml（2004-du）"
