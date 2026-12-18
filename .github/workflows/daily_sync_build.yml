@@ -1,7 +1,8 @@
 name: Daily Sync Upstream & Build 2004-du
 
-# 每天北京时间 00:00（UTC 16:00）同步上游 qwe-qaq/Actions-OpenWrt-AN758X 的
+# 每天北京时间 00:17（UTC 16:17）同步上游 qwe-qaq/Actions-OpenWrt-AN758X 的
 # main 到本 fork 的 main，保留本地定制（honk），随后触发 2004-du 单机型构建。
+# 用 17 分而非整点：避开 GitHub schedule 整点调度高峰（实测整点会被延迟 4~7 小时）。
 #
 # 同步策略：git merge -X ours —— 上游的非冲突改动全部吸收；若上游恰好也改了
 # 我们定制过的同一处（diy-part1.sh / configs/h3c_hm2004-du.config / 本文件），
@@ -14,7 +15,7 @@ name: Daily Sync Upstream & Build 2004-du
 
 on:
   schedule:
-    - cron: "0 16 * * *"   # 北京时间 00:00 = UTC 16:00
+    - cron: "17 16 * * *"   # 北京时间 00:17 = UTC 16:17（避开整点调度延迟）
   workflow_dispatch:       # 允许手动测试
 
 permissions:
