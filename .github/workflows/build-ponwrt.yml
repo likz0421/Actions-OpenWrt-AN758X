@@ -53,9 +53,9 @@ on:
           - fork
           - pbs05/ponwrt
       branch:
-        description: 'ponwrt 源码分支'
+        description: 'ponwrt 源码分支（fork=qwe-qaq/ponwrt 用 main；pbs05/ponwrt 用 master）'
         required: true
-        default: 'master'
+        default: 'main'
       soc:
         description: 'SoC 平台'
         required: true

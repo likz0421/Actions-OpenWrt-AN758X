@@ -90,7 +90,7 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --ref main \
             -f source=fork \
-            -f branch=master \
+            -f branch=main \
             -f soc=an7581 \
             -f profile=h3c_hm2004-du \
             -f scope=firmware \
