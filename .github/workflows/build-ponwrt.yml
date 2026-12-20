@@ -53,9 +53,9 @@ on:
           - fork
           - pbs05/ponwrt
       branch:
-        description: 'ponwrt 源码分支（fork=qwe-qaq/ponwrt 用 main；pbs05/ponwrt 用 master）'
+        description: 'ponwrt 源码分支（每日任务会实时读取上游默认分支；手动默认值随上游现状调整）'
         required: true
-        default: 'main'
+        default: 'master'
       soc:
         description: 'SoC 平台'
         required: true

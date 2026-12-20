@@ -84,13 +84,22 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "=== 触发单机型构建：profile=h3c_hm2004-du ==="
+          # ponwrt 上游曾经把默认分支在 master/main 之间来回改，硬编码会再次编不过；
+          # 每次触发前实时读取源码仓默认分支。
+          SRC_REPO=qwe-qaq/ponwrt
+          SRC_BRANCH=$(gh api "repos/$SRC_REPO" --jq .default_branch)
+          echo "源码仓 $SRC_REPO 当前默认分支: $SRC_BRANCH"
+          if [ -z "$SRC_BRANCH" ] || [ "$SRC_BRANCH" = "null" ]; then
+            echo "::error::无法获取源码仓默认分支，终止触发"
+            exit 1
+          fi
           # 必须显式 --repo：checkout 后仓库同时存在 origin(本 fork) 与 upstream，
-          # gh 会误选 upstream 导致 403；$GITHUB_REPOSITORY 恒为本 fork。
+          # gh 会误选 upstream 导致 403；$GITHUB_REPOSITORY 恒为本仓库。
           gh workflow run build-ponwrt.yml \
             --repo "$GITHUB_REPOSITORY" \
             --ref main \
             -f source=fork \
-            -f branch=main \
+            -f branch="$SRC_BRANCH" \
             -f soc=an7581 \
             -f profile=h3c_hm2004-du \
             -f scope=firmware \
